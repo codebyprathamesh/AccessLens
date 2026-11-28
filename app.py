@@ -10,6 +10,25 @@ from transformers import BlipForConditionalGeneration, BlipProcessor
 # Page Configuration
 st.set_page_config(page_title="AI Web Accessibility Auditor", layout="wide")
 
+# Realistic Chrome browser headers to avoid basic bot blocks
+BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,"
+        " like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": (
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+    ),
+    "Accept-Language": "en-IN,en-US;q=0.9,en;q=0.8",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Connection": "keep-alive",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+}
+
 
 # Load BLIP model once and cache it in memory
 @st.cache_resource(show_spinner="Loading BLIP Vision-Language Model...")
@@ -17,17 +36,18 @@ def load_blip_model():
   model_id = "Salesforce/blip-image-captioning-base"
   processor = BlipProcessor.from_pretrained(model_id)
   model = BlipForConditionalGeneration.from_pretrained(model_id)
-  model.eval()  # Set model to evaluation mode for faster inference
+  model.eval()
   return processor, model
 
 
-# Pre-load model when the app starts so the audit button doesn't stall
+# Pre-load model when the app starts
 processor, model = load_blip_model()
 
 
 def audit_website(url):
-  headers = {"User-Agent": "Mozilla/5.0"}
-  response = requests.get(url, headers=headers, timeout=8)
+  session = requests.Session()
+  session.headers.update(BROWSER_HEADERS)
+  response = session.get(url, timeout=10)
   response.raise_for_status()
   soup = BeautifulSoup(response.text, "html.parser")
 
@@ -72,9 +92,8 @@ def audit_website(url):
 
 def generate_alt_text(img_url, processor, model):
   try:
-    response = requests.get(
-        img_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=3
-    )
+    response = requests.get(img_url, headers=BROWSER_HEADERS, timeout=4)
+    response.raise_for_status()
     raw_image = Image.open(BytesIO(response.content)).convert("RGB")
 
     # Skip tiny tracking pixels or spacer icons (< 50x50 px)
